@@ -56,6 +56,7 @@ class MatchedSiphraAcquisition:
             active_chs = metadata.active_chs
             sipm_chs = metadata.sipm_chs
             n_events = metadata.n_events
+            self.source = metadata.source
 
         else:
             self.metadataFile = None

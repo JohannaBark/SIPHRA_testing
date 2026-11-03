@@ -10,7 +10,8 @@ def match_events(
     file1,
     file2,
     output_path="matched_events.csv",
-    tolerance=999
+    tolerance=999,
+    threshold=100
 ):
     """
     Fast matching of coincident detector events.
@@ -39,6 +40,9 @@ def match_events(
     file1 = pd.read_csv(file1).copy()
     file2 = pd.read_csv(file2).copy()
 
+    
+    
+
     file1["timestamp"] = (
         file1["Time_sec"] +
         file1["Time_sub"] / CLOCK_FREQ
@@ -53,8 +57,11 @@ def match_events(
     # SORT FOR merge_asof
     # ==========================================================
 
-    file1 = file1.sort_values("timestamp")
-    file2 = file2.sort_values("timestamp")
+
+    file1 = file1[file1["Siphra_sum"] > threshold].sort_values("timestamp")
+    file2 = file2[file2["Siphra_sum"] > threshold].sort_values("timestamp")
+    #file1 = file1.sort_values("timestamp")
+    #file2 = file2.sort_values("timestamp")
 
     # ==========================================================
     # CONVERT TOLERANCE
@@ -66,6 +73,8 @@ def match_events(
     # MATCH EVENTS
     # ==========================================================
 
+
+    
     matched_df = pd.merge_asof(
         file1,
         file2,
@@ -96,9 +105,14 @@ def match_events(
     # COMBINED SUM
     # ==========================================================
 
-    matched_df["Combined_Summed"] = (
-        matched_df["Summed_A"] +
-        matched_df["Summed_B"]
+    matched_df["Siphra_sum"] = (
+        matched_df["Siphra_sum_A"] +
+        matched_df["Siphra_sum_B"]
+    )
+
+    matched_df["Manual_sum"] = (
+        matched_df["Manual_sum_A"] +
+        matched_df["Manual_sum_B"]
     )
 
     # ==========================================================
