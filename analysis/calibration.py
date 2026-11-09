@@ -160,8 +160,8 @@ def energy_resolution(hist, peak_ranges, show_fit=True):
         peak_position = hist.GetXaxis().GetBinCenter(peak_bin)
 
         # Define the fit range using 70 bins on each side
-        fit_min_bin = max(1, int(peak_bin - peak_bin*0.1 - 20))
-        fit_max_bin = min(hist.GetNbinsX(), int(peak_bin + peak_bin*0.1 + 20))
+        fit_min_bin = max(1, int(peak_bin - peak_bin*0.05 - 70))
+        fit_max_bin = min(hist.GetNbinsX(), int(peak_bin + peak_bin*0.05 + 70))
 
         fit_min = hist.GetXaxis().GetBinLowEdge(fit_min_bin)
         fit_max = hist.GetXaxis().GetBinUpEdge(fit_max_bin)
