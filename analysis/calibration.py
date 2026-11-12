@@ -1,3 +1,9 @@
+# *****************************************************************************
+#   Description: A set of utilities for calibration and energy resolution calculations. 
+#   Written by: Johanna Bark (KTH)
+#....
+#   Date: 05/2026
+
 import ROOT
 import numpy as np
 
@@ -115,16 +121,12 @@ def energy_resolution_old(hist, peak_ranges, show_fit = True):
     return resolutions
 
 
-
-
-
-
 def energy_resolution(hist, peak_ranges, show_fit=True):
     """Calculates energy resolution for Gaussian peaks.
 
     For each peak range:
       1. Find the maximum bin within the given range.
-      2. Fit a Gaussian over 100 bins to either side of the peak.
+      2. Fit a Gaussian over bins to either side of the peak.
       3. Calculate the energy resolution.
 
     Args:
@@ -220,13 +222,10 @@ def energy_resolution(hist, peak_ranges, show_fit=True):
         print(f"Fit range: {fit_min:.3f} to {fit_max:.3f}")
         print(f"Resolution: {100 * resolution:.3g} %")
         print(f"Resolution error: {100 * resolution_error:.3g} %")
-
         
-
     return resolutions, errors
 
-
-
+    
 def subtract_background(acq_sgnl, acq_bg, name=None, n_chs=None):
     '''Subtract the background from the signal acquisition and return a
     subtracted histogram'''
