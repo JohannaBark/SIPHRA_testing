@@ -84,8 +84,8 @@ def process_events(f, crystal_code, subtract_baselines=False, get_external=False
 
     if subtract_baselines:
         # print(f'      {len(det_a_external)} external-trigger events detected')
-        det_a_baselines = np.mean(det_a_external[:, 7:23], axis=0, dtype=np.float64)
-        det_a_internal[:,7:23] = np.maximum(det_a_internal[:,7:23].astype(np.float64) - det_a_baselines, 0).astype(np.uint32)
+        det_a_baselines = np.mean(det_a_external[:, 7:24], axis=0, dtype=np.float64)
+        det_a_internal[:,7:24] = np.maximum(det_a_internal[:,7:24].astype(np.float64) - det_a_baselines, 0).astype(np.uint32)
 
     # Summing performed after baseline subtraction
     det_a_internal[:, -1] = summed_channel(det_a_internal[:, 7:23])
