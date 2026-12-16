@@ -59,6 +59,9 @@ def match_events(
     file1 = file1.sort_values("timestamp")
     file2 = file2.sort_values("timestamp")
 
+    print(file1)
+    print(file2)
+
     # ==========================================================
     # CONVERT TOLERANCE
     # ==========================================================
@@ -90,10 +93,9 @@ def match_events(
     # COMPUTE SUBSECOND DIFFERENCE
     # ==========================================================
 
-    """matched_df["subsec_difference"] = np.abs(
-        matched_df["Time_sub_A"] -
-        matched_df["Time_sub_B"]
-    )"""
+    #matched_df["subsec_difference"] = np.abs(
+    #    matched_df["Time_sub_A"] -
+    #    matched_df["Time_sub_B"])
 
     matched_df["subsec_difference"] = matched_df["Time_sub_A"] - matched_df["Time_sub_B"]
 

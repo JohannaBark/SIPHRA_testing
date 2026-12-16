@@ -62,14 +62,14 @@ class D2a(KaitaiStruct):
             self.event_id = self._io.read_u4le()
             self.ts_offset = self._io.read_u2le()
             self.values = []
-            for i in range(17):
+            for i in range(18):
                 self.values.append(D2a.Data(self._io, self, self._root))
 
             self.coincidence_window = self._io.read_u1()
-            self.endpad = self._io.read_bytes(3)
-            self.ret = np.array( [self.source, self.event_id, (10 * self.values[0].trigger_type) + self.pad1,  self.ts_sub, self.ts_sec , self.ts_gps, self.values[0].adc, self.values[1].adc, self.values[2].adc, self.values[3].adc, self.values[4].adc, self.values[5].adc, self.values[6].adc, self.values[7].adc, self.values[8].adc, self.values[9].adc, self.values[10].adc, self.values[11].adc, self.values[12].adc, self.values[13].adc, self.values[14].adc, self.values[15].adc, self.values[16].adc ], dtype = np.uint32)
-            if not self.endpad == b"\x00\x00\x00":
-                raise kaitaistruct.ValidationNotEqualError(b"\x00\x00\x00", self.endpad, self._io, u"/types/event/seq/11")
+            self.endpad = self._io.read_bytes(1)
+            self.ret = np.array( [self.source, self.event_id, (10 * self.values[0].trigger_type) + self.pad1,  self.ts_sub, self.ts_sec , self.ts_gps, self.values[0].adc, self.values[1].adc, self.values[2].adc, self.values[3].adc, self.values[4].adc, self.values[5].adc, self.values[6].adc, self.values[7].adc, self.values[8].adc, self.values[9].adc, self.values[10].adc, self.values[11].adc, self.values[12].adc, self.values[13].adc, self.values[14].adc, self.values[15].adc, self.values[16].adc, self.values[17].adc ], dtype = np.uint32)
+            if not self.endpad == b"\x00":
+                raise kaitaistruct.ValidationNotEqualError(b"\x00", self.endpad, self._io, u"/types/event/seq/11")
 
 
     class Data(KaitaiStruct):

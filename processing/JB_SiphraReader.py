@@ -53,20 +53,18 @@ def main():
     ROOT.gStyle.SetOptStat(1111)
 
     # ---------------------------------------------------------
-    # Create canvases for the 16 individual channels
+    # Create one canvas divided into 16 pads (4x4)
     # ---------------------------------------------------------
-    spectrum_canvases = []
-    for i in range(16):
-        canvas = ROOT.TCanvas(
-            f"Canvas_{i + 1}",
-            f"Channel #{i + 1}",
-            50 + 24 * i,
-            50 + 24 * i,
-            640,
-            480,
-        )
-        canvas.SetLogy()
-        spectrum_canvases.append(canvas)
+    spectrum_canvas = ROOT.TCanvas(
+        "SpectrumCanvas",
+        "All 16 Channels",
+        100,
+        50,
+        1200,
+        900,
+    )
+
+    spectrum_canvas.Divide(4, 4)
 
     highest_mean_canvas = ROOT.TCanvas(
         "HighestMean",
@@ -208,10 +206,34 @@ def main():
 
     for i, hist in enumerate(channel_spectra):
 
-        spectrum_canvases[i].cd()
+        # Select the corresponding pad.
+        spectrum_canvas.cd(i + 1)
+
+        # Enable logarithmic Y-axis.
+        ROOT.gPad.SetLogy()
+
+        # Draw histogram.
+        hist.SetTitle(f"Channel #{i + 1}")
         hist.Draw()
-        spectrum_canvases[i].Modified()
-        spectrum_canvases[i].Update()
+
+        # Force ROOT to create the statistics box.
+        ROOT.gPad.Update()
+
+        # Find statistics box.
+        stats = ROOT.gPad.GetPrimitive("stats")
+
+        if stats:
+            # Increase font size.
+            stats.SetTextSize(0.055)
+
+            # Make the statistics box larger.
+            stats.SetX1NDC(0.55)
+            stats.SetX2NDC(0.95)
+            stats.SetY1NDC(0.65)
+            stats.SetY2NDC(0.95)
+
+            # Update pad.
+            ROOT.gPad.Modified()
 
         current_channel_mean = hist.GetMean()
 
@@ -223,6 +245,9 @@ def main():
         if current_channel_mean > highest_mean_found:
             channel_with_highest_mean = i
             highest_mean_found = current_channel_mean
+
+    spectrum_canvas.Modified()
+    spectrum_canvas.Update()
 
     print()
     print(
@@ -263,8 +288,8 @@ def main():
         manual_sum_spectrum.Draw()
         summed_spectrum.Draw("SAME")
 
-    highest_spectrum_draw_copy.SetLineColor(ROOT.kBlue)
-    highest_spectrum_draw_copy.Draw("SAME")
+    #highest_spectrum_draw_copy.SetLineColor(ROOT.kBlue)
+    #highest_spectrum_draw_copy.Draw("SAME")
 
     # ---------------------------------------------------------
     # Save the SIPHRA summed spectrum to Output.root

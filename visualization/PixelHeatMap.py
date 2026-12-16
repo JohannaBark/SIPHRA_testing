@@ -3,6 +3,8 @@ def SiPM_percentage_of_total(filepath, siphra, adc_min=False, adc_max=False):
 
     import pandas as pd
     import numpy as np
+    import matplotlib
+    matplotlib.use('TkAgg')
     import matplotlib.pyplot as plt
     import seaborn as sns
 
@@ -12,7 +14,7 @@ def SiPM_percentage_of_total(filepath, siphra, adc_min=False, adc_max=False):
     channels = [f"Ch{i}" for i in range(1, 17)]
 
     data = file[channels]
-    total_adc = file["Summed"]
+    total_adc = file["Manual_sum"]
 
     # Filter events within ADC interval
     if adc_max and adc_min:
@@ -44,22 +46,22 @@ def SiPM_percentage_of_total(filepath, siphra, adc_min=False, adc_max=False):
 
     # Mapping channel -> pixel
     channel_to_pixel = {
-        "Ch1": "C1",
-        "Ch2": "D1",
-        "Ch3": "D2",
-        "Ch4": "C2",
-        "Ch5": "C3",
-        "Ch6": "D3",
-        "Ch7": "D4",
-        "Ch8": "C4",
-        "Ch9": "B4",
-        "Ch10": "A4",
-        "Ch11": "A3",
-        "Ch12": "B3",
-        "Ch13": "B2",
-        "Ch14": "A2",
-        "Ch15": "A1",
-        "Ch16": "B1",
+        "Ch1": "A1",
+        "Ch2": "B1",
+        "Ch3": "C1",
+        "Ch4": "D1",
+        "Ch5": "A2",
+        "Ch6": "B2",
+        "Ch7": "C2",
+        "Ch8": "D2",
+        "Ch9": "A3",
+        "Ch10": "B3",
+        "Ch11": "C3",
+        "Ch12": "D3",
+        "Ch13": "A4",
+        "Ch14": "B4",
+        "Ch15": "C4",
+        "Ch16": "D4",
     }
 
     # Empty 4x4 matrix
@@ -82,10 +84,10 @@ def SiPM_percentage_of_total(filepath, siphra, adc_min=False, adc_max=False):
 
     # Pixel labels
     labels = np.array([
-        ["Ch15", "Ch16", "Ch1", "Ch2"],
-        ["Ch14", "Ch13", "Ch4", "Ch3"],
-        ["Ch11", "Ch12", "Ch5", "Ch6"],
-        ["Ch10", "Ch9", "Ch8", "Ch7"],
+        ["Ch1", "Ch2", "Ch3", "Ch4"],
+        ["Ch5", "Ch6", "Ch7", "Ch8"],
+        ["Ch9", "Ch10", "Ch11", "Ch12"],
+        ["Ch13", "Ch14", "Ch15", "Ch16"],
     ])
 
 
@@ -136,15 +138,11 @@ if __name__ == '__main__':
 
 
     SiPM_percentage_of_total(
-        '../data/260603/A30_DoubleSiphra_Cs137OnCrystalNearCenter_5e6events.csv',
-        'A',
-        adc_min=350*16,
-        adc_max=550*16
+        '../data/261126/SUBT_A_10_LED_72ns.csv',
+        'A'
     )
 
     SiPM_percentage_of_total(
-        '../data/260603/B30_DoubleSiphra_Cs137OnCrystalNearCenter_5e6events.csv',
-        'B',
-        adc_min=200*16,
-        adc_max=525*16
+        '../data/261126/SUBT_A_10_LED_72ns.csv',
+        'B'
     )
