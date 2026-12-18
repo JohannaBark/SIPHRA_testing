@@ -1,6 +1,6 @@
 ﻿# SIPHRA Testing
 
-A collection of tools, Python modules, and Jupyter notebooks for acquiring, converting, processing, visualising, and analysing data from SIPHRA detector systems
+A collection of tools, Python modules, and Jupyter notebooks for acquiring, converting, processing, visualising, and analysing data from SIPHRA detector systems. This analysis is part of the testing for the BGO Spectrometer Unit of the COMCUBE-S mission being developed at KTH, Stockholm.
 
 ## Repository contents
 
