@@ -1,199 +1,375 @@
+
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 
-def match_events(
-    file1,
-    file2,
-    output_path="matched_events.csv",
-    tolerance=999,
-    threshold=0
+from pathlib import Path
+from scipy.sparse import lil_matrix
+from scipy.sparse.csgraph import min_weight_full_bipartite_matching
+
+
+CLOCK_FREQ = 40_000_000  # ticks per second
+
+
+# ==========================================================
+# TIMESTAMP LOADING
+# ==========================================================
+
+def load_timestamps(source):
+    """
+    Load timestamps from a CSV file or DataFrame.
+
+    Returns timestamps in clock ticks.
+    """
+
+    if isinstance(source, pd.DataFrame):
+        df = source[["Time_sec", "Time_sub"]]
+    else:
+        df = pd.read_csv(
+            source,
+            usecols=["Time_sec", "Time_sub"]
+        )
+
+    return (
+        df["Time_sec"].to_numpy(dtype=np.int64) * CLOCK_FREQ
+        + df["Time_sub"].to_numpy(dtype=np.int64)
+    )
+
+
+# ==========================================================
+# TIME OFFSET ESTIMATION
+# ==========================================================
+
+def estimate_time_offset(
+    file_a,
+    file_b,
+    search_window_us=1000,
+    bin_width_ns=10,
+    plot=True,
 ):
     """
-    Fast matching of coincident detector events.
+    Estimate the timing offset between two SiPM files.
+
+    Returns the offset to SUBTRACT from detector B.
+    """
+
+    ta = np.sort(load_timestamps(file_a))
+    tb = np.sort(load_timestamps(file_b))
+
+    if len(ta) == 0 or len(tb) == 0:
+        raise ValueError("One of the files contains no events.")
+
+    search_ticks = int(
+        search_window_us * 1e-6 * CLOCK_FREQ
+    )
+
+    bin_ticks = max(
+        1,
+        int(round(bin_width_ns * 1e-9 * CLOCK_FREQ))
+    )
+
+    differences = []
+
+    for t in ta:
+
+        left = np.searchsorted(
+            tb, t - search_ticks, side="left"
+        )
+
+        right = np.searchsorted(
+            tb, t + search_ticks, side="right"
+        )
+
+        if right > left:
+            differences.extend(
+                (t - tb[left:right]).tolist()
+            )
+
+    if not differences:
+        raise ValueError(
+            "No timestamp pairs found in the search window."
+        )
+
+    differences = np.asarray(differences, dtype=np.int64)
+
+    edges = np.arange(
+        -search_ticks - bin_ticks,
+        search_ticks + 2 * bin_ticks,
+        bin_ticks
+    )
+
+    counts, edges = np.histogram(
+        differences,
+        bins=edges
+    )
+
+    peak_idx = np.argmax(counts)
+
+    lo = edges[max(0, peak_idx - 1)]
+    hi = edges[min(len(edges) - 1, peak_idx + 2)]
+
+    peak_differences = differences[
+        (differences >= lo) &
+        (differences < hi)
+    ]
+
+    median_a_minus_b = int(
+        np.median(peak_differences)
+    )
+
+    offset_ticks = -median_a_minus_b
+    offset_ns = offset_ticks / CLOCK_FREQ * 1e9
+
+    if plot:
+
+        centers = (edges[:-1] + edges[1:]) / 2
+
+        plt.figure(figsize=(10, 5))
+
+        plt.step(
+            centers / CLOCK_FREQ * 1e9,
+            counts,
+            where="mid"
+        )
+
+        plt.axvline(
+            median_a_minus_b / CLOCK_FREQ * 1e9,
+            color="red",
+            linestyle="--",
+            label="Estimated peak"
+        )
+
+        plt.xlabel("Timestamp difference A - B (ns)")
+        plt.ylabel("Number of event pairs")
+        plt.title("SiPM timing-offset estimation")
+
+        plt.legend()
+        plt.grid(alpha=0.3)
+        plt.tight_layout()
+        plt.show()
+
+    print(f"Estimated offset: {offset_ticks} ticks")
+    print(f"Estimated offset: {offset_ns:.2f} ns")
+    print(f"Peak pairs: {len(peak_differences)}")
+
+    return offset_ticks, offset_ns
+
+
+# ==========================================================
+# EVENT MATCHING
+# ==========================================================
+
+def match_events(
+    file_a,
+    file_b,
+    offset_ticks=0,
+    tolerance_ns=100,
+    threshold=None,
+    output_path=None
+):
+    """
+    Match events between two SiPM acquisition files.
+
+    Matching criteria:
+        1. One-to-one matching.
+        2. Maximize the number of matched events.
+        3. Minimize total absolute timestamp difference.
 
     Parameters
     ----------
-    file1 : filepath
-    file2 : filepath
+    file_a, file_b : str, Path or DataFrame
+        Input acquisition files.
 
-    output_path : str
+    offset_ticks : int
+        Offset to subtract from detector B timestamps.
 
-    tolerance : int
-        Maximum allowed subsecond difference
+    tolerance_ns : float
+        Maximum allowed timestamp difference.
+
+    threshold : float or None
+        Optional minimum Siphra_sum value for both detectors.
 
     Returns
     -------
-    matched_df : pandas.DataFrame
+    pandas.DataFrame
+        Matched events with columns prefixed A_ and B_.
     """
 
-    # ==========================================================
-    # CREATE FULL TIMESTAMPS
-    # ==========================================================
-
-    CLOCK_FREQ = 40000000
-
-    file1 = pd.read_csv(file1).copy()
-    file2 = pd.read_csv(file2).copy()
-
-    
-    
-
-    file1["timestamp"] = (
-        file1["Time_sec"] +
-        file1["Time_sub"] / CLOCK_FREQ
+    A = (
+        pd.read_csv(file_a)
+        if not isinstance(file_a, pd.DataFrame)
+        else file_a.copy()
     )
 
-    file2["timestamp"] = (
-        file2["Time_sec"] +
-        file2["Time_sub"] / CLOCK_FREQ
+    B = (
+        pd.read_csv(file_b)
+        if not isinstance(file_b, pd.DataFrame)
+        else file_b.copy()
     )
 
-    # ==========================================================
-    # SORT FOR merge_asof
-    # ==========================================================
-
-
-    #file1 = file1[file1["Siphra_sum"] > threshold].sort_values("timestamp")
-    #file2 = file2[file2["Siphra_sum"] > threshold].sort_values("timestamp")
-    file1 = file1.sort_values("timestamp")
-    file2 = file2.sort_values("timestamp")
-
-    print(file1)
-    print(file2)
-
-    # ==========================================================
-    # CONVERT TOLERANCE
-    # ==========================================================
-
-    tolerance_time = tolerance / CLOCK_FREQ
-
-    # ==========================================================
-    # MATCH EVENTS
-    # ==========================================================
-
-
-    
-    matched_df = pd.merge_asof(
-        file1,
-        file2,
-        on="timestamp",
-        tolerance=tolerance_time,
-        direction="nearest",
-        suffixes=("_A", "_B")
-    )
-
-    # ==========================================================
-    # REMOVE UNMATCHED ROWS
-    # ==========================================================
-
-    matched_df = matched_df.dropna()
-
-    # ==========================================================
-    # COMPUTE SUBSECOND DIFFERENCE
-    # ==========================================================
-
-    #matched_df["subsec_difference"] = np.abs(
-    #    matched_df["Time_sub_A"] -
-    #    matched_df["Time_sub_B"])
-
-    matched_df["subsec_difference"] = matched_df["Time_sub_A"] - matched_df["Time_sub_B"]
-
-    # ==========================================================
-    # COMBINED SUM
-    # ==========================================================
-
-    matched_df["Siphra_sum"] = (
-        matched_df["Siphra_sum_A"] +
-        matched_df["Siphra_sum_B"]
-    )
-
-    matched_df["Manual_sum"] = (
-        matched_df["Manual_sum_A"] +
-        matched_df["Manual_sum_B"]
-    )
-
-    # ==========================================================
-    # MATCH STATISTICS
-    # ==========================================================
-    
-    n_file1 = len(file1)
-    n_file2 = len(file2)
-    
-    n_matched = len(matched_df)
-    
-    discarded_file1 = n_file1 - n_matched
-    discarded_file2 = n_file2 - n_matched
-    
-    print("\n========== MATCH RESULTS ==========")
-    print(f"Events in file A:     {n_file1}")
-    print(f"Events in file B:     {n_file2}")
-    print(f"Matched events:       {n_matched}")
-    print(f"Discarded from A:     {discarded_file1}")
-    print(f"Discarded from B:     {discarded_file2}")
-    
-    print(f"\nMatch fraction A: {100*n_matched/n_file1:.2f}%")
-    print(f"Match fraction B: {100*n_matched/n_file2:.2f}%")
-
-    # ==========================================================
-    # SAVE CSV
-    # ==========================================================
-
-    matched_df.to_csv(output_path, index=False)
-
-    print(f"Saved {len(matched_df)} matched events")
-    print(f"Output file: {output_path}")
-
-    return matched_df
-
-
-
-def load(path):
-    df = pd.read_csv(path)
-    df["ticks"] = df["Time_sec"].astype("int64") * CLOCK_FREQ + df["Time_sub"].astype("int64")
-    return df.sort_values("ticks").reset_index(drop=True)
-
-def match_events_2(file1, file2, output_path="matched_events.csv",
-                 tolerance=999, offset=0, threshold=None):
-    """
-    offset: ticks to subtract from B so true coincidences sit near 0
-            (find it from the histogram of ticks_A - ticks_B).
-    threshold: applied AFTER matching, to the pair.
-    """
-    A = load(file1); B = load(file2)
-    B["ticks"] = B["ticks"] - offset
-    A["idA"] = A.index; B["idB"] = B.index
-
-    a = A[["ticks", "idA"]]
-    b = B[["ticks", "idB"]]
-
-    # nearest B for each A, and nearest A for each B
-    a2b = pd.merge_asof(a, b.assign(ticks_B=b["ticks"]), on="ticks",
-                        tolerance=tolerance, direction="nearest")
-    b2a = pd.merge_asof(b, a.rename(columns={"idA": "idA_back"}), on="ticks",
-                        tolerance=tolerance, direction="nearest")
-
-    # keep only mutual nearest neighbours -> one-to-one pairs
-    pairs = a2b.dropna(subset=["idB"]).astype({"idB": "int64"})
-    pairs = pairs.merge(b2a[["idB", "idA_back"]], on="idB")
-    pairs = pairs[pairs["idA_back"] == pairs["idA"]][["idA", "idB"]]
-
-    matched = (pairs
-               .merge(A.add_suffix("_A"), left_on="idA", right_on="idA_A")
-               .merge(B.add_suffix("_B"), left_on="idB", right_on="idB_B"))
-
-    matched["dt_ticks"] = matched["ticks_A"] - matched["ticks_B"]   # signed, exact
-    matched["Siphra_sum"] = matched["Siphra_sum_A"] + matched["Siphra_sum_B"]
-    matched["Manual_sum"] = matched["Manual_sum_A"] + matched["Manual_sum_B"]
+    # ------------------------------------------------------
+    # Threshold filtering
+    # ------------------------------------------------------
 
     if threshold is not None:
-        matched = matched[(matched["Siphra_sum_A"] > threshold) &
-                          (matched["Siphra_sum_B"] > threshold)]
 
-    n_m = len(matched)
-    print(f"A: {len(A)}  B: {len(B)}  matched: {n_m}")
-    print(f"Match fraction A: {100*n_m/len(A):.2f}%  B: {100*n_m/len(B):.2f}%")
+        A = A[A["Siphra_sum"] >= threshold].copy()
+        B = B[B["Siphra_sum"] >= threshold].copy()
 
-    matched.to_csv(output_path, index=False)
+    A = A.reset_index(drop=True)
+    B = B.reset_index(drop=True)
+
+    # ------------------------------------------------------
+    # Convert timestamps to ticks
+    # ------------------------------------------------------
+
+    ticks_A = (
+        A["Time_sec"].to_numpy(dtype=np.int64) * CLOCK_FREQ
+        + A["Time_sub"].to_numpy(dtype=np.int64)
+    )
+
+    ticks_B = (
+        B["Time_sec"].to_numpy(dtype=np.int64) * CLOCK_FREQ
+        + B["Time_sub"].to_numpy(dtype=np.int64)
+        - offset_ticks
+    )
+
+    # ------------------------------------------------------
+    # Sort events
+    # ------------------------------------------------------
+
+    order_A = np.argsort(ticks_A)
+    order_B = np.argsort(ticks_B)
+
+    A = A.iloc[order_A].reset_index(drop=True)
+    B = B.iloc[order_B].reset_index(drop=True)
+
+    ticks_A = ticks_A[order_A]
+    ticks_B = ticks_B[order_B]
+
+    nA = len(ticks_A)
+    nB = len(ticks_B)
+
+    if nA == 0 or nB == 0:
+        return pd.DataFrame()
+
+    tolerance_ticks = int(
+        tolerance_ns * 1e-9 * CLOCK_FREQ
+    )
+
+    # ------------------------------------------------------
+    # Build sparse bipartite matching graph
+    # ------------------------------------------------------
+
+    # Each A event can match valid B events or a dummy
+    # unmatched column.
+    graph = lil_matrix(
+        (nA, nB + nA),
+        dtype=np.float64
+    )
+
+    # Dummy cost must be greater than the maximum possible
+    # total real matching cost, so cardinality is prioritized.
+    dummy_cost = min(nA, nB) * (tolerance_ticks + 1) + 1
+
+    for i, tA in enumerate(ticks_A):
+
+        left = np.searchsorted(
+            ticks_B,
+            tA - tolerance_ticks,
+            side="left"
+        )
+
+        right = np.searchsorted(
+            ticks_B,
+            tA + tolerance_ticks,
+            side="right"
+        )
+
+        for j in range(left, right):
+
+            dt = abs(int(tA) - int(ticks_B[j]))
+
+            # +1 avoids zero-weight edges in sparse matrices.
+            graph[i, j] = dt + 1
+
+        # Allow this A event to remain unmatched.
+        graph[i, nB + i] = dummy_cost
+
+    # ------------------------------------------------------
+    # Global minimum-cost assignment
+    # ------------------------------------------------------
+
+    graph = graph.tocsr()
+
+    row_ind, col_ind = min_weight_full_bipartite_matching(
+        graph
+    )
+
+    # Keep only real matches, not dummy assignments.
+    valid = col_ind < nB
+
+    row_ind = row_ind[valid]
+    col_ind = col_ind[valid]
+
+    # ------------------------------------------------------
+    # Build output
+    # ------------------------------------------------------
+
+    A_matched = A.iloc[row_ind].reset_index(drop=True)
+    B_matched = B.iloc[col_ind].reset_index(drop=True)
+
+    dt_ticks = (
+        ticks_A[row_ind] - ticks_B[col_ind]
+    )
+
+    matched = pd.concat(
+        [
+            A_matched.add_prefix("A_"),
+            B_matched.add_prefix("B_")
+        ],
+        axis=1
+    )
+
+    matched["dt_ticks"] = dt_ticks
+    matched["dt_ns"] = dt_ticks / CLOCK_FREQ * 1e9
+
+    # Optional summed signal
+    if (
+        "A_Siphra_sum" in matched.columns
+        and "B_Siphra_sum" in matched.columns
+    ):
+        matched["Siphra_sum"] = (
+            matched["A_Siphra_sum"]
+            + matched["B_Siphra_sum"]
+        )
+
+    print(f"Events in A: {nA}")
+    print(f"Events in B: {nB}")
+    print(f"Matched events: {len(matched)}")
+    print(f"Unmatched A events: {nA - len(matched)}")
+    print(f"Unmatched B events: {nB - len(matched)}")
+
+
+    # ------------------------------------------------------
+    # Save output
+    # ------------------------------------------------------
+
+    if output_path is not None:
+
+        output_path = Path(output_path)
+
+        output_path.parent.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        matched.to_csv(
+            output_path,
+            index=False
+        )
+
+        print(f"Matched events saved to: {output_path}")
+
     return matched
 
